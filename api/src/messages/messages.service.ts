@@ -1,14 +1,18 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { buildSupportPrompt, evaluateUserPrompt } from './prompt-guard';
+import { KnowledgeService } from '../knowledge/knowledge.service';
 
 @Injectable()
 export class MessagesService {
   private readonly logger = new Logger(MessagesService.name);
   private readonly ai: GoogleGenerativeAI | null;
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly knowledgeService?: KnowledgeService,
+  ) {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     this.ai = apiKey ? new GoogleGenerativeAI(apiKey) : null;
   }
@@ -42,7 +46,7 @@ export class MessagesService {
 
   async generateAIResponse(
     ticketId: string,
-    ticket: { title: string; description: string },
+    ticket: { title: string; description: string; organizationId?: string },
     userText: string,
   ): Promise<string> {
     const guard = evaluateUserPrompt(userText);
@@ -68,6 +72,15 @@ export class MessagesService {
       take: 8,
     });
 
+    const ragContext =
+      this.knowledgeService && ticket.organizationId
+        ? await this.knowledgeService.search(
+            ticket.organizationId,
+            `${ticket.title} ${guard.sanitized}`,
+            3,
+          )
+        : [];
+
     const prompt = buildSupportPrompt({
       ticketTitle: ticket.title,
       ticketDescription: ticket.description,
@@ -76,6 +89,7 @@ export class MessagesService {
         content: m.content,
       })),
       latestUserMessage: guard.sanitized,
+      ragContext,
     });
 
     const replyText = await this.invokeModelWithFallback(prompt);
