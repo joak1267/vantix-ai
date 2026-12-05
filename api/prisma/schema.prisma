@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  tickets   Ticket[]
+  users     User[]
+}
+
+model User {
+  id              String       @id @default(uuid())
+  email           String       @unique
+  name            String
+  role            Role         @default(CUSTOMER)
+  organizationId  String
+  createdAt       DateTime     @default(now())
+  messages        Message[]
+  ticketsAssigned Ticket[]     @relation("AgentTickets")
+  ticketsCreated  Ticket[]     @relation("CustomerTickets")
+  organization    Organization @relation(fields: [organizationId], references: [id])
+}
+
+model Ticket {
+  id             String         @id @default(uuid())
+  title          String
+  description    String
+  status         TicketStatus   @default(OPEN)
+  priority       TicketPriority @default(MEDIUM)
+  organizationId String
+  customerId     String
+  agentId        String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  messages       Message[]
+  agent          User?          @relation("AgentTickets", fields: [agentId], references: [id])
+  customer       User           @relation("CustomerTickets", fields: [customerId], references: [id])
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+}
+
+model Message {
+  id         String     @id @default(uuid())
+  content    String
+  senderType SenderType
+  ticketId   String
+  senderId   String?
+  createdAt  DateTime   @default(now())
+  sender     User?      @relation(fields: [senderId], references: [id])
+  ticket     Ticket     @relation(fields: [ticketId], references: [id])
+}
+
+enum Role {
+  ADMIN
+  AGENT
+  CUSTOMER
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum SenderType {
+  USER
+  AGENT
+  AI
+}
